@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<link rel="stylesheet" href="css/styles.css?v=35">
+<body><main class="admin">
+<h1>Admin: ክፍያ ማረጋገጫ</h1>
+<form id="login"><input id="email" type="email" placeholder="Admin email" required>
+<input id="pass" type="password" placeholder="Password" required><button>Login</button> <b id="err"></b></form>
+<div id="panel" hidden><button id="load">Refresh</button>
+<p><input id="mail" type="email" placeholder="Password የረሳ ተማሪ email"><button id="rc">Reset code ፍጠር</button> <b id="rcout"></b></p>
+<div id="list"></div></div>
+<footer><small>© 2019 E.C. Developed by Mengistu Birhan. የቅጂ መብቱ የተጠበቀ ነው።</small></footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let token = "";
+const api = (url, opts = {}) => fetch(url, { ...opts, headers: { "X-Admin-Code": token } });
+function button(label, fn) { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; return b; }
+async function load() {
+  const res = await api("/api/admin/requests");
+  if (!res.ok) return ($("list").textContent = "እንደገና Login ያድርጉ (ገጹን refresh)");
+  const rows = (await res.json()).reverse();
+  $("list").textContent = rows.length ? "" : "ምንም ጥያቄ የለም";
+  for (const r of rows) {
+    const p = document.createElement("p");
+    p.textContent = `${r.created} | ${r.student_name} | ${r.email} | ${r.phone} | ${r.tx_ref} | ${r.status} `;
+    p.append(button("Receipt", async () => {
+      const url = URL.createObjectURL(await (await api("/api/admin/receipt/" + r.id)).blob());
+      const a = document.createElement("a"); a.href = url; a.download = r.file_name; a.click();
+    }));
+    for (const act of ["approve", "reject"])
+      p.append(button(act, async () => {
+        if (!confirm(act + " " + r.student_name + "?")) return;
+        await api("/api/admin/" + act, { method: "POST", body: JSON.stringify({ id: r.id }) });
+        load();
+      }));
+    $("list").append(p);
+  }
+}
+$("load").onclick = load;
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  const res = await fetch("/api/admin/login", { method: "POST", body: JSON.stringify({ email: $("email").value, password: $("pass").value }) });
+  const out = await res.json();
+  if (!res.ok) return ($("err").textContent = out.error);
+  token = out.token;
+  $("login").hidden = true;
+  $("panel").hidden = false;
+  load();
+};
+$("rc").onclick = async () => {
+  const res = await api("/api/admin/reset-code", { method: "POST", body: JSON.stringify({ email: $("mail").value }) });
+  const out = await res.json();
+  $("rcout").textContent = out.code || out.error;
+};
+</script>
